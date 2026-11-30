@@ -20,7 +20,11 @@ runs:
         echo "name=$ID-$VERSION_ID-$(uname -m)" >> "$GITHUB_OUTPUT"
     - name: Libraries for iproute2 (to build it and to run it)
       shell: bash
-      run: sudo apt-get install -y --no-install-recommends bison flex pkg-config libelf-dev libmnl-dev
+      # The package index of the runner image is some days old, and the mirror drops a version that a newer one
+      # replaced (`libelf-dev` gave a 404 on 2026-11-30): without an `update` the install fails then.
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends bison flex pkg-config libelf-dev libmnl-dev
     - name: Restore the build of iproute2 6.15.0
       id: iproute2
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
