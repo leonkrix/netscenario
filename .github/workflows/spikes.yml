@@ -67,6 +67,7 @@ jobs:
           fi
       - name: S2 with a current tc built from source
         run: |
+          sudo apt-get update
           sudo apt-get install -y --no-install-recommends bison flex pkg-config libelf-dev libmnl-dev build-essential git ca-certificates
           git clone --depth 1 https://git.kernel.org/pub/scm/network/iproute2/iproute2.git "$RUNNER_TEMP/iproute2"
           echo "iproute2 commit: $(git -C "$RUNNER_TEMP/iproute2" rev-parse HEAD)"
