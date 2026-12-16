@@ -326,28 +326,61 @@ fn clean_message(rendered: &str) -> (String, Option<String>) {
         "expected mapping start" => {
             Some("a mapping is written `{}` when it is empty; or leave the key out")
         }
+        // A number in quotes is text (serde-saphyr 3 and the schema), as is anything else that is not a number
+        "invalid u8" | "invalid u16" | "invalid u32" | "invalid u64" | "invalid usize" => {
+            Some("write a whole number of zero or more, without quotes, such as 5")
+        }
+        "invalid i8" | "invalid i16" | "invalid i32" | "invalid i64" | "invalid isize" => {
+            Some("write a whole number, without quotes, such as 5")
+        }
+        "invalid f32" | "invalid f64" => Some("write a number, without quotes, such as 0.5"),
         _ => None,
     };
-    (
-        text.to_owned(),
-        empty_hint
-            .map(str::to_owned)
-            .or_else(|| unknown_name_hint(text)),
-    )
+    // An unknown name keeps one wording, whatever the library's wording of the list is
+    let text = unknown_name(text).map_or_else(
+        || text.to_owned(),
+        |(what, written, known)| {
+            format!(
+                "unknown {what} `{written}`, expected one of {}",
+                known.join(", ")
+            )
+        },
+    );
+    let hint = empty_hint
+        .map(str::to_owned)
+        .or_else(|| unknown_name_hint(&text));
+    (text, hint)
+}
+
+/// Splits "unknown field `dealy`, expected ..." (or "unknown variant") into the kind, the written name and the
+/// names that are allowed. serde-saphyr 2 lists them as "one of delay, jitter"; serde-saphyr 3 uses the words of
+/// Serde: "`delay`", "`delay` or `jitter`", "one of `delay`, `jitter`, `loss`".
+fn unknown_name(message: &str) -> Option<(&str, &str, Vec<&str>)> {
+    let (what, rest) = message
+        .strip_prefix("unknown field `")
+        .map(|rest| ("field", rest))
+        .or_else(|| {
+            message
+                .strip_prefix("unknown variant `")
+                .map(|rest| ("variant", rest))
+        })?;
+    let (written, rest) = rest.split_once('`')?;
+    let list = rest.strip_prefix(", expected ")?;
+    let known: Vec<&str> = match list.strip_prefix("one of ") {
+        Some(names) => names.split(", ").collect(),
+        None => list.split(" or ").collect(),
+    };
+    let known: Vec<&str> = known
+        .into_iter()
+        .map(|name| name.trim_matches('`'))
+        .collect();
+    Some((what, written, known))
 }
 
 /// For "unknown field `dealy`, expected one of delay, jitter" (or "unknown variant"): the name that was most
 /// likely meant, if exactly one is close enough.
 fn unknown_name_hint(message: &str) -> Option<String> {
-    let rest = message
-        .strip_prefix("unknown field `")
-        .or_else(|| message.strip_prefix("unknown variant `"))?;
-    let (written, rest) = rest.split_once('`')?;
-    let list = rest.strip_prefix(", expected one of ")?;
-    let known: Vec<&str> = list
-        .split(", ")
-        .map(|name| name.trim_matches('`'))
-        .collect();
+    let (_, written, known) = unknown_name(message)?;
     closest(written, &known).map(|near| format!("did you mean '{near}'?"))
 }
 
@@ -388,6 +421,40 @@ mod tests {
         // not a message of this kind
         assert_eq!(unknown_name_hint("invalid type: integer"), None);
         assert_eq!(unknown_name_hint("unknown field `x`"), None);
+    }
+
+    /// serde-saphyr 3 writes the list in the words of Serde. The message keeps the wording of the format, and the
+    /// hint is found in every form; the last case is a canary: a list the reader cannot split gives no hint.
+    #[test]
+    fn every_wording_of_the_allowed_names_gives_the_same_message_and_hint() {
+        for (library, ours) in [
+            (
+                "unknown field `dealy`, expected one of `delay`, `jitter`, `loss`",
+                "unknown field `dealy`, expected one of delay, jitter, loss",
+            ),
+            (
+                "unknown variant `kernal`, expected `auto` or `kernel`",
+                "unknown variant `kernal`, expected one of auto, kernel",
+            ),
+            (
+                "unknown variant `kernal`, expected `kernel`",
+                "unknown variant `kernal`, expected one of kernel",
+            ),
+            (
+                "unknown field `kernal`, expected one of kernel, auto",
+                "unknown field `kernal`, expected one of kernel, auto",
+            ),
+        ] {
+            let (message, help) = clean_message(&format!("error: line 3 column 1: {library}"));
+            assert_eq!(message, ours);
+            assert!(
+                help.is_some_and(|help| help.starts_with("did you mean '")),
+                "{library}"
+            );
+        }
+        let (message, help) = clean_message("unknown field `kernal`, there are no fields");
+        assert_eq!(message, "unknown field `kernal`, there are no fields");
+        assert_eq!(help, None);
     }
 
     #[test]

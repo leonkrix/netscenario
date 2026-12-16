@@ -1,0 +1,12 @@
+---
+source: crates/netscenario-model/tests/corpus.rs
+expression: error.render()
+input_file: scenarios/invalid/number-in-quotes.yaml
+---
+error: invalid u64
+ --> number-in-quotes.yaml:3:7
+  |
+2 | name: t
+3 | seed: "5"
+  |       ^^^
+  = help: write a whole number of zero or more, without quotes, such as 5

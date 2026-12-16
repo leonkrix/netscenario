@@ -414,17 +414,30 @@ pub(crate) fn index(text: &str) -> (SourceIndex, Vec<Problem>) {
         };
         let at = (location(&span), length(&span));
         match event {
-            Event::Alias(_) => indexer.refuse("aliases", REUSE_HELP, at),
-            Event::Scalar(value, _style, anchor, tag) => {
+            Event::Alias { .. } => indexer.refuse("aliases", REUSE_HELP, at),
+            Event::Scalar {
+                value,
+                anchor_id: anchor,
+                tag,
+                ..
+            } => {
                 indexer.scalar(&value, anchor, tag.is_some(), at);
             }
-            Event::MappingStart(_, anchor, tag) => {
+            Event::MappingStart {
+                anchor_id: anchor,
+                tag,
+                ..
+            } => {
                 indexer.collection(Kind::Mapping, anchor, tag.is_some(), at);
             }
-            Event::SequenceStart(_, anchor, tag) => {
+            Event::SequenceStart {
+                anchor_id: anchor,
+                tag,
+                ..
+            } => {
                 indexer.collection(Kind::Sequence, anchor, tag.is_some(), at);
             }
-            Event::MappingEnd | Event::SequenceEnd => {
+            Event::MappingEnd { .. } | Event::SequenceEnd { .. } => {
                 indexer.stack.pop();
             }
             _ => {}
