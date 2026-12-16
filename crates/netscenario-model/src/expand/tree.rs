@@ -104,23 +104,23 @@ pub(crate) fn parse(text: &str, file: u32) -> Result<Node, ParseFailure> {
         })?;
         let at = (location(&span), length(&span));
         let finished = match event {
-            Event::DocumentStart(..) => {
+            Event::DocumentStart { .. } => {
                 documents += 1;
                 if documents > 1 {
                     return Err(failure("the file has more than one YAML document", at));
                 }
                 None
             }
-            Event::Alias(_) => {
+            Event::Alias { .. } => {
                 return Err(failure("aliases are not part of the scenario format", at));
             }
-            Event::Scalar(value, style, _, _) => {
+            Event::Scalar { value, style, .. } => {
                 if let Some(Frame::Mapping(_, _, pending @ None)) = stack.last_mut() {
                     *pending = Some((value.into_owned(), place(at)));
                     None
                 } else {
                     // An empty value is read as `~` by the parser; both are the null of the file
-                    let plain = style == ScalarStyle::Plain;
+                    let plain = matches!(style, ScalarStyle::Plain { .. });
                     let text = if plain && matches!(&*value, "~" | "null") {
                         String::new()
                     } else {
@@ -129,25 +129,25 @@ pub(crate) fn parse(text: &str, file: u32) -> Result<Node, ParseFailure> {
                     Some(Node::scalar(text, !plain, place(at)))
                 }
             }
-            Event::SequenceStart(..) | Event::MappingStart(..) => {
+            Event::SequenceStart { .. } | Event::MappingStart { .. } => {
                 if let Some(Frame::Mapping(_, _, None)) = stack.last() {
                     return Err(failure("a key must be a single word", at));
                 }
-                stack.push(if matches!(event, Event::SequenceStart(..)) {
+                stack.push(if matches!(event, Event::SequenceStart { .. }) {
                     Frame::Sequence(place(at), Vec::new())
                 } else {
                     Frame::Mapping(place(at), Vec::new(), None)
                 });
                 None
             }
-            Event::SequenceEnd => match stack.pop() {
+            Event::SequenceEnd { .. } => match stack.pop() {
                 Some(Frame::Sequence(place, items)) => Some(Node {
                     body: Body::Sequence(items),
                     place,
                 }),
                 _ => return Err(failure("the file is not well formed", at)),
             },
-            Event::MappingEnd => match stack.pop() {
+            Event::MappingEnd { .. } => match stack.pop() {
                 Some(Frame::Mapping(place, pairs, _)) => Some(Node {
                     body: Body::Mapping(pairs),
                     place,
