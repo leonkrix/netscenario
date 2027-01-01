@@ -210,7 +210,7 @@ pub fn bins(input: &Input<'_>, bin_ns: u64) -> Vec<Bin> {
                     received: received_here,
                     lost: sent_here - received_here,
                     delivered_ratio: (sent_here > 0)
-                        .then(|| received_here as f64 / sent_here as f64),
+                        .then_some(received_here as f64 / sent_here as f64),
                     delay: summarize(send_delays.get_mut(index)),
                 },
                 by_arrival: ByArrival {

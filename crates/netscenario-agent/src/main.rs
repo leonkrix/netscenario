@@ -8,9 +8,14 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args_os()
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
+    #[expect(
+        clippy::bufreader_stdin,
+        reason = "the input is read in a thread, and the lock of `Stdin` cannot be sent to one"
+    )]
+    let stdin = std::io::BufReader::new(std::io::stdin());
     let code = netscenario_agent::cli::run(
         args,
-        std::io::BufReader::new(std::io::stdin()),
+        stdin,
         &mut std::io::stdout().lock(),
         &mut std::io::stderr().lock(),
     );
